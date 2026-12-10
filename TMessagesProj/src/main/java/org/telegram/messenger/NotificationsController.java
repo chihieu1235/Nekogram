@@ -1280,6 +1280,18 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 added = true;
 
+                // LAN Bridge: push tin nhắn mới về PC qua WebSocket
+                if (!messageObject.isStoryReactionPush && !messageObject.isOauthPush
+                        && messageObject.messageOwner != null
+                        && !(messageObject.messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall)) {
+                    String groupName = "";
+                    TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+                    if (chat != null) {
+                        groupName = chat.title != null ? chat.title : "";
+                    }
+                    TelegramLanBridge.getInstance().onNewMessage(messageObject.messageOwner, dialogId, groupName);
+                }
+
                 boolean isChat = DialogObject.isChatDialog(dialogId);
                 int index = settingsCache.indexOfKey(dialogId);
                 boolean value;

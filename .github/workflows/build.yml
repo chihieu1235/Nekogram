@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [ "dev", "ci" ]
+    branches: [ "dev", "ci", "master" ]
     paths-ignore:
       - '**.md'
       - '.github/**'
@@ -12,7 +12,7 @@ on:
 
 jobs:
   build:
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     permissions:
       id-token: write
       attestations: write
@@ -23,14 +23,14 @@ jobs:
       CCACHE_NOHASHDIR: "true"
       CCACHE_MAXSIZE: "10G"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           submodules: 'recursive'
 
-      - name: Set up JDK 25
-        uses: actions/setup-java@v6
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          java-version: '25'
+          java-version: '17'
           distribution: 'temurin'
 
       - name: Set up ccache
@@ -39,21 +39,21 @@ jobs:
           remove_stale_cache: false
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
         with:
-          packages: "build-tools;37.0.0 ndk;27.3.13750724 platforms;android-37.0 cmake;3.22.1"
+          packages: "build-tools;34.0.0 ndk;27.3.13750724 platforms;android-34 cmake;3.22.1"
 
       - name: Configure Gradle
         run: |
           mkdir -p ~/.gradle
           echo 'org.gradle.caching=true' >> ~/.gradle/gradle.properties
           echo 'org.gradle.parallel=true' >> ~/.gradle/gradle.properties
-          echo 'org.gradle.jvmargs=-Xmx56g -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
           echo 'android.native.buildOutput=verbose' >> ~/.gradle/gradle.properties
 
       - name: Configure Signing
@@ -62,7 +62,6 @@ jobs:
           echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}" >> local.properties
           echo "keyAlias=${{ secrets.KEY_ALIAS }}" >> local.properties
           echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> local.properties
-          
           echo "${{ secrets.KEYSTORE_JKS }}" | base64 --decode > keystore.jks
 
       - name: Configure Secrets
@@ -73,59 +72,28 @@ jobs:
           echo "helperBotUsername=${{ secrets.HELPER_BOT_USERNAME }}" >> local.properties
           echo "sentryDsn=${{ secrets.SENTRY_DSN }}" >> local.properties
           echo "mapsApiKey=${{ secrets.MAPS_API_KEY }}" >> local.properties
-
           echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 --decode > TMessagesProj_App/google-services.json
-          echo "${{ secrets.SENTRY_PROPERTIES }}" | base64 --decode > sentry.properties
+          # Tạo file sentry.properties rỗng để tránh lỗi build
+          echo "" > sentry.properties
 
       - name: Build with Gradle
         run: |
           ./gradlew assembleRelease
-          ./gradlew bundlePlay
-          ./gradlew sentryUploadSourceBundlePlay
 
-      - name: Attest
-        uses: actions/attest@v4
+      - name: Upload arm64-v8a APK
+        uses: actions/upload-artifact@v4
         with:
-          subject-path: '${{ github.workspace }}/TMessagesProj_App/build/outputs'
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: outputs
-          path: TMessagesProj_App/build/outputs
-
-      - name: Upload arm64-v8a build apk
-        uses: actions/upload-artifact@v7
-        with:
+          name: apk-arm64-v8a
           path: TMessagesProj_App/build/outputs/apk/release/*-arm64-v8a.apk
-          archive: false
 
-      - name: Upload armeabi-v7a build apk
-        uses: actions/upload-artifact@v7
+      - name: Upload universal APK
+        uses: actions/upload-artifact@v4
         with:
-          path: TMessagesProj_App/build/outputs/apk/release/*-armeabi-v7a.apk
-          archive: false
-
-      - name: Upload universal build apk
-        uses: actions/upload-artifact@v7
-        with:
+          name: apk-universal
           path: TMessagesProj_App/build/outputs/apk/release/*-universal.apk
-          archive: false
 
-      - name: Upload x86 build apk
-        uses: actions/upload-artifact@v7
+      - name: Upload all APKs
+        uses: actions/upload-artifact@v4
         with:
-          path: TMessagesProj_App/build/outputs/apk/release/*-x86.apk
-          archive: false
-
-      - name: Upload x86_64 build apk
-        uses: actions/upload-artifact@v7
-        with:
-          path: TMessagesProj_App/build/outputs/apk/release/*-x86_64.apk
-          archive: false
-
-      - name: Upload build bundle
-        uses: actions/upload-artifact@v7
-        with:
-          path: TMessagesProj_App/build/outputs/bundle/play/*-play.aab
-          archive: false
+          name: apk-all
+          path: TMessagesProj_App/build/outputs/apk/release/
